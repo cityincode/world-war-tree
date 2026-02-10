@@ -1,0 +1,17 @@
+[Unit]
+Description=World War Tree Game
+After=graphical.target
+Wants=graphical.target
+
+[Service]
+Type=simple
+User=luc
+Environment=DISPLAY=:0
+WorkingDirectory=/home/luc/worldwartree
+ExecStartPre=/bin/sleep 5
+ExecStart=/usr/bin/python3 /home/luc/worldwartree/game.py
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=graphical.target
