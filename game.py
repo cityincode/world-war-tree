@@ -49,6 +49,7 @@ RAINBOW = [(255,0,0), (255,127,0), (255,255,0), (0,255,0), (0,0,255), (75,0,130)
 # ── MOISTURE: sword glow animation counter ───────────────────
 sword_glow_frame = 0
 sword_drips = []  # water drip particles from powered sword
+water_splashes = []  # water burst on powered sword hit
 # ─────────────────────────────────────────────────────────────
 
 def reset_game():
@@ -57,6 +58,7 @@ def reset_game():
     global explosions, score, game_state, shielding, shield_energy, boss, boss_spawned
     global death_timer, death_flower_size, fart_clouds, fairies, fairy_spawn_timer, fairy_trails
     global sword_drips
+    global water_splashes
 
     plant_boi_x = 320
     plant_boi_y = 240
@@ -70,6 +72,7 @@ def reset_game():
     death_flower_size = 0
     fart_clouds = []
     sword_drips = []
+    water_splashes = []
 
     trees = []
     for i in range(8):
@@ -431,6 +434,62 @@ def draw_sword_drips():
             s = pygame.Surface((drip['size'] * 2, drip['size'] * 2), pygame.SRCALPHA)
             pygame.draw.circle(s, (100, 180, 255, alpha), (drip['size'], drip['size']), drip['size'])
             screen.blit(s, (int(drip['x'] - drip['size']), int(drip['y'] - drip['size'])))
+
+def create_water_splash(x, y):
+    """Big water burst when powered sword hits an enemy"""
+    splash = []
+    # Main water droplets - burst outward
+    for i in range(20):
+        angle = random.uniform(0, 360)
+        speed = random.uniform(3, 10)
+        splash.append({
+            'x': x, 'y': y,
+            'vx': math.cos(math.radians(angle)) * speed,
+            'vy': math.sin(math.radians(angle)) * speed - 2,
+            'size': random.randint(4, 10),
+            'life': 25,
+            'max_life': 25,
+            'color': random.choice([(50, 150, 255), (100, 200, 255), (150, 220, 255), (0, 255, 255), (200, 240, 255)])
+        })
+    # Inner white flash
+    for i in range(8):
+        angle = random.uniform(0, 360)
+        speed = random.uniform(1, 4)
+        splash.append({
+            'x': x, 'y': y,
+            'vx': math.cos(math.radians(angle)) * speed,
+            'vy': math.sin(math.radians(angle)) * speed,
+            'size': random.randint(3, 7),
+            'life': 15,
+            'max_life': 15,
+            'color': (255, 255, 255)
+        })
+    # Falling water drops (gravity affected)
+    for i in range(10):
+        angle = random.uniform(0, 360)
+        speed = random.uniform(2, 6)
+        splash.append({
+            'x': x, 'y': y,
+            'vx': math.cos(math.radians(angle)) * speed,
+            'vy': -random.uniform(3, 8),
+            'size': random.randint(2, 5),
+            'life': 35,
+            'max_life': 35,
+            'color': random.choice([(50, 150, 255), (0, 200, 255)])
+        })
+    return splash
+
+def draw_water_splashes():
+    for splash in water_splashes:
+        if splash['life'] > 0:
+            alpha = int(220 * splash['life'] / splash['max_life'])
+            s = pygame.Surface((splash['size'] * 2, splash['size'] * 2), pygame.SRCALPHA)
+            color = (*splash['color'][:3], alpha)
+            pygame.draw.circle(s, color, (splash['size'], splash['size']), splash['size'])
+            screen.blit(s, (int(splash['x'] - splash['size']), int(splash['y'] - splash['size'])))
+            # Tiny highlight on each droplet
+            if splash['size'] > 3:
+                pygame.draw.circle(screen, (255, 255, 255), (int(splash['x']) - 1, int(splash['y']) - 1), max(1, splash['size'] // 3))
 # ─────────────────────────────────────────────────────────────
 
 def draw_plant_boi(x, y, swing, direction, hurt, shield_on, s_angle):
@@ -612,8 +671,12 @@ def draw_title_screen():
     screen.blit(title_text, title_rect)
     sub_font = pygame.font.Font(None, 36)
     sub_text = sub_font.render("Defend the Forest!", True, YELLOW)
-    sub_rect = sub_text.get_rect(center=(320, 220))
+    sub_rect = sub_text.get_rect(center=(320, 210))
     screen.blit(sub_text, sub_rect)
+    by_font = pygame.font.Font(None, 32)
+    by_text = by_font.render("by Luc", True, WHITE)
+    by_rect = by_text.get_rect(center=(320, 245))
+    screen.blit(by_text, by_rect)
     draw_plant_boi(320, 350, 0, 1, 0, False, 0)
     draw_moisture_hud()
     if title_blink < 30 and title_delay <= 0:
@@ -708,6 +771,7 @@ def draw_game_world(show_plant_boi=True):
         sword_tip = draw_plant_boi(plant_boi_x, plant_boi_y, swinging, facing, hurt_timer, shielding, shield_angle)
     # ── MOISTURE: draw water drip particles ──────────────────
     draw_sword_drips()
+    draw_water_splashes()
     # ─────────────────────────────────────────────────────────
     for exp in explosions:
         draw_explosion(exp)
@@ -873,6 +937,13 @@ while running:
             drip['y'] += drip['vy']
             drip['life'] -= 1
         sword_drips[:] = [d for d in sword_drips if d['life'] > 0]
+        for splash in water_splashes:
+            splash['x'] += splash['vx']
+            splash['y'] += splash['vy']
+            splash['vy'] += 0.3  # gravity
+            splash['vx'] *= 0.97  # slow down
+            splash['life'] -= 1
+        water_splashes[:] = [s for s in water_splashes if s['life'] > 0]
         # ─────────────────────────────────────────────────────
 
         if not boss_spawned:
@@ -978,6 +1049,7 @@ while running:
         # ── MOISTURE: damage scaled by moisture ──────────────
         if swinging == 8:
             hit_damage = int(1 * sensor.damage_multiplier())
+            powered_hit = sensor.sword_powered()
             for lj in lumberjacks:
                 if lj['health'] > 0:
                     dist = math.sqrt((sword_tip[0] - lj['x'])**2 + (sword_tip[1] - lj['y'])**2)
@@ -985,6 +1057,8 @@ while running:
                         lj['health'] -= hit_damage
                         lj['hit_timer'] = 10
                         score += 10
+                        if powered_hit:
+                            water_splashes.extend(create_water_splash(int(lj['x']), int(lj['y'])))
                         if lj['health'] <= 0:
                             explosions.append(create_explosion(int(lj['x']), int(lj['y']), True))
                             score += 50
@@ -997,6 +1071,8 @@ while running:
                     boss['health'] -= hit_damage
                     boss['hit_timer'] = 10
                     score += 20
+                    if powered_hit:
+                        water_splashes.extend(create_water_splash(int(boss['x']), int(boss['y'])))
                     if boss['health'] <= 0:
                         explosions.append(create_big_explosion(int(boss['x']), int(boss['y'])))
                         score += 200
