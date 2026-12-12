@@ -2,6 +2,8 @@
 
 A game you play with a real plant. A soil moisture sensor feeds the game over WiFi, so a watered plant makes your hero stronger.
 
+A parent and son project, made together by Bruce Thierry Cheung and Luc.
+
 | Soil moisture | Sword damage |
 | --- | --- |
 | 70% and up | 2x, and the sword glows blue |
